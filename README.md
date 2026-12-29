@@ -1,2 +1,3 @@
 # ppa
-Repository to maintain dreamvu's debain packages
+
+DreamVu apt repository: `https://dreamvu-ai.github.io/ppa` (signed by DreamVu Packages, see SIGNING.md).

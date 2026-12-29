@@ -1,1 +1,1 @@
-deb https://dreamvu.github.io/ppa ./
+deb [signed-by=/usr/share/keyrings/dreamvu-archive-keyring.gpg] https://dreamvu-ai.github.io/ppa ./

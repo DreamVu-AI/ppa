@@ -1,19 +1,5 @@
-#!/bin/sh -e
-
-# sudo apt-get install apt-utils
-# gpg --import my-private-key.asc
-
-EMAIL="debashish.roy1998@gmail.com"
-
-dpkg-scanpackages --multiversion . > Packages
-gzip -k -f Packages
-
-# Release, Release.gpg & InRelease
-apt-ftparchive release . > Release
-gpg --default-key "${EMAIL}" -abs -o - Release > Release.gpg
-gpg --default-key "${EMAIL}" --clearsign -o - Release > InRelease
-
-# Commit & push
-git add -A
-git commit -m "$1"
-git push
+#!/bin/sh
+# Retired 29 Dec 2026: it imported a private key from this folder and ran `git add -A`, which leaked the old key.
+# See SIGNING.md for how this repository is signed now.
+echo "updateDebain.sh is retired; see SIGNING.md" >&2
+exit 1
