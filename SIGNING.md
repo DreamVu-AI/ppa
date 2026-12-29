@@ -17,3 +17,10 @@ sudo curl -fsSL -o /etc/apt/sources.list.d/dreamvu.list https://dreamvu-ai.githu
 sudo apt-key del B0905261C2EB1AFA 2>/dev/null || true
 sudo apt update
 ```
+
+## Signing in CI
+
+`.github/workflows/sign.yml` rebuilds the index and signs it whenever a `.deb` is pushed to `main`, or by hand
+(Actions → sign → Run workflow). It logs in to GCP without a key (workload identity provider
+`github-pool/ppa-signing-provider`, which admits only this workflow on `main`) as `ppa-signer@dv-internal`, which can
+read only the `ppa-signing-key` secret. Repository variables: `PPA_WIF_PROVIDER`, `PPA_SIGNER`.

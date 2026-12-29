@@ -1,0 +1,70 @@
+# Rebuilds the apt index and signs it with the DreamVu Packages key (see SIGNING.md).
+# The private key is read from GCP Secret Manager at run time into a throwaway keyring; it is never written
+# to the repository, the logs or the workspace. Only Packages, Packages.gz, Release, Release.gpg, InRelease
+# are committed.
+name: sign
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['**/*.deb']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # commit the signed index
+      id-token: write   # keyless login to GCP (github-pool/ppa-signing-provider)
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          lfs: false
+
+      - name: Tools
+        run: sudo apt-get -qq update && sudo apt-get -qq install -y dpkg-dev apt-utils gnupg >/dev/null
+
+      - name: Build the index
+        run: |
+          set -euo pipefail
+          dpkg-scanpackages --multiversion . > Packages
+          gzip -9 -k -f -n Packages
+          apt-ftparchive release . > Release
+          echo "packages: $(grep -c '^Package:' Packages)"
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed  # v2.1.13
+        with:
+          workload_identity_provider: ${{ vars.PPA_WIF_PROVIDER }}
+          service_account: ${{ vars.PPA_SIGNER }}
+
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f  # v2.2.1
+
+      - name: Sign
+        env:
+          KEY_FPR: A988871DE737C9A43A886984FDC24158C69A3829
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          gcloud secrets versions access latest --secret=ppa-signing-key --project=dv-internal \
+            | gpg --batch --import 2>/dev/null
+          gpg --batch --yes --digest-algo SHA512 -u "$KEY_FPR" -abs -o Release.gpg Release
+          gpg --batch --yes --digest-algo SHA512 -u "$KEY_FPR" --clearsign -o InRelease Release
+          gpg --batch --import KEY.gpg 2>/dev/null
+          gpg --batch --verify InRelease 2>&1 | grep -q "Good signature" && echo "signature verified"
+
+      - name: Commit
+        run: |
+          set -euo pipefail
+          git add Packages Packages.gz Release Release.gpg InRelease
+          if git diff --cached --quiet; then echo "index unchanged"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Rebuild and sign apt index (run ${{ github.run_id }})"
+          git push -q origin HEAD:main
